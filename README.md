@@ -472,6 +472,64 @@ options manually in Steam:
 SDL_AUDIODRIVER=pulse PULSE_LATENCY_MSEC=60 %command% -console -novid
 ```
 
+### Steam and Dota 2 Workspaces
+
+`python setup.py` also appends the reviewed
+[placement handler](config/hypr/steam-workspaces.lua) to
+`~/.config/hypr/hyprland.lua`, including when Steam is already installed.
+It restores the earlier Steam/Dota session rules using Omarchy 4.5's native
+workspace slots on the launching monitor:
+
+| Window | Workspace slot | Focus |
+| --- | --- | --- |
+| Steam client, Friends, chat, and dialogs | 1 (**Super + 1**) | Silent |
+| Dota 2 (`steam_app_570`, `dota2`, or `Dota 2`) | 2 (**Super + 2**) | Follows the game |
+| Steam updater/bootstrap | 1 | Silent, even when slots 1 or 2 are occupied |
+
+Client/game placement starts only when both slots have no other mapped windows
+at the beginning of a new Steam/Dota session on that monitor. It continues
+while related windows are open and stops if an unrelated application occupies
+either destination. A blocked opening is not retried when a slot later becomes
+free; close all Steam/Dota windows on that monitor to start a fresh check.
+Other games are unaffected.
+
+Slots are resolved with `o.workspaces.workspace_id`, preserving native docking,
+clamshell handling, shortcuts, and bar labels. For example, a monitor assigned
+block 5 uses internal IDs 51 and 52 for slots 1 and 2. Session state is separate
+for each monitor; this does not restore the retired shared-workspace module.
+
+The handler checks new windows and delayed class/title metadata, including the
+XWayland updater with no class and title `Steam`. It handles each opening once,
+allowing a generic client to become an updater, while preserving later manual
+moves. Existing windows stay put when Hyprland reloads. The implementation uses
+the [Hyprland 0.56 Lua window-rule/event interface](https://wiki.hypr.land/0.56.0/configuring/basics/window-rules/).
+
+Matching configuration is skipped even when other settings follow it. Setup
+validates Lua syntax, backs up the destination, reloads Hyprland, and checks
+`hyprctl configerrors`; a failure restores the saved file. It preserves the
+existing chat-placement handlers and Steam's default window geometry.
+
+To verify, close Steam and Dota, leave both destination slots empty, then open
+Steam from another slot. Steam should move silently to slot 1; launching Dota
+should move to slot 2 and follow the game. Repeat with an unrelated window on
+either destination to check the occupancy condition, and manually move a Steam
+window to confirm later title changes do not move it back.
+
+```bash
+lua tests/steam-workspaces.test.lua
+hyprctl configerrors
+hyprctl -j clients | jq '[.[] | select(.class | test("steam|dota"; "i")) | {class, workspace: .workspace.id, monitor}]'
+```
+
+On 2026-11-20, the handler was applied on this laptop with Omarchy 4.5.0-3 and
+Hyprland 0.56.2. Disposable clients using Steam and Dota identities verified
+placement in slots 1/2 (internal IDs 51/52 on the connected display), silent
+Steam placement, Dota focus, the occupancy condition, and manual moves surviving
+title changes, delayed checks, and a reload. All test windows were closed and
+the original workspace restored. Repeating the setup step skipped the installed
+handler, and `hyprctl configerrors` was empty. This check did not launch the
+Steam client or Dota itself; the application check above remains manual.
+
 ## Clock Format
 
 `python setup.py` merges the three format settings below into the existing

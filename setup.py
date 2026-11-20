@@ -351,6 +351,9 @@ def install_steam():
 
     print("Steam installed.")
 
+def configure_steam_workspaces():
+    configure_hyprland_override("hyprland.lua", "steam-workspaces.lua", "Steam and Dota 2 workspace placement")
+
 def configure_bar_widget(widget_id, default_section, settings, label):
     config_directory = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     config_file = (config_directory / "omarchy/shell.json").resolve()
@@ -658,6 +661,7 @@ def main():
     configure_image_rendering()
     configure_codex_defaults()
     install_steam()
+    configure_steam_workspaces()
     configure_clock_format()
     configure_battery_percentage()
     configure_battery_panel_refresh()
