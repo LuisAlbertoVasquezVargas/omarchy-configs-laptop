@@ -1,0 +1,17 @@
+set open-link-confirm false
+
+# Red laser in presentation mode (F5). F9 toggles the laser during a talk.
+# The Ctrl/Shift+F5 mappings let one F5 key press run both presentation actions.
+map <F5> feedkeys "<C-F5><S-F5>"
+map <C-F5> exec "zathura-laser start $DBUS"
+map <S-F5> toggle_presentation
+
+map [presentation] <F5> feedkeys "<C-F5><S-F5>"
+map [presentation] <Esc> feedkeys "<C-F5><S-F5>"
+map [presentation] <C-c> feedkeys "<C-F5><S-F5>"
+map [presentation] <C-F5> exec "zathura-laser stop"
+map [presentation] <S-F5> toggle_presentation
+map [presentation] <F9> exec "zathura-laser toggle $DBUS"
+
+# Double the default scroll step of 40.
+set scroll-step 80

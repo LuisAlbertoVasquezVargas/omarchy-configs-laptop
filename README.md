@@ -2,7 +2,8 @@
 
 # Omarchy Laptop Config
 
-Personal configuration for Omarchy 4.5.0 (Quattro RS).
+Personal configuration for the Lenovo laptop. The current profile was checked
+on 2026-12-15 with Omarchy `4.5.0-3` and Hyprland `0.56.2-4`.
 
 ## Target System
 
@@ -12,23 +13,27 @@ Personal configuration for Omarchy 4.5.0 (Quattro RS).
 
 ## Configuration workflow
 
-This setup is being rebuilt for Omarchy 4.5.0, one configuration at a time.
-Implement the next step in `setup.py`, review it, and validate it before adding
-another step. The script currently covers the steps through **Displays and Ten Workspaces per Monitor**,
-in README order. Manual application setup is described
-below. It uses Python 3 and TOMLKit, listed in `requirements.txt`.
+The reviewed setup steps in `setup.py` use Python 3 and TOMLKit. Run the script
+from a logged-in Omarchy session, then use the manual steps for app sign-ins
+and machine-specific settings. Review and validate each new automated step
+before adding another.
 Code follows the general and Python rules in the sibling `swe-standards`
 repository.
 
-The previous assets, installer, and tests were removed. Later sections are
-retained as reference; their commands and file paths need to be reviewed for
-4.5.0 before implementation. Git history retains
-the previous source code. Do not restore it without reviewing compatibility.
+Git history retains the earlier setup. Review any older commands and source
+files against the installed Omarchy version before reusing them.
 
 On a fresh or reinstalled system, check each applicable section against the
 current machine. Completion on a previous installation is historical context.
 Skip steps whose checks already pass and apply missing prerequisites. Application
 sign-ins and personal account synchronization remain manual steps.
+
+After running the base setup, restore the
+[desk display profiles](#additional-display-profiles), the
+[Peru time zone](#time-zone), the [lock and lid policy](#lock-lid-and-bar-recovery),
+and the [Zathura reading and presentation settings](#reading-and-presentation-settings).
+The compatibility baseline above is the running laptop. Check the affected
+settings against the packaged defaults after installing a newer Omarchy release.
 
 ## Clone This Repository
 
@@ -44,6 +49,7 @@ Create and activate the project virtual environment:
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+python setup.py
 ```
 
 Activate `.venv` in each terminal before running the script. Reinstall from
@@ -254,8 +260,53 @@ xdg-mime query default application/pdf
 The version output must list the `pdf-mupdf` plugin, and the MIME query must
 return `org.pwmt.zathura.desktop`. Zathura's [document formats are provided by
 plugins](https://pwmt.org/projects/zathura/plugins/), so installing the reader
-alone is insufficient. The next section includes an optional manual PDF test
-for checking the complete build-and-view workflow.
+alone is insufficient. The [manual PDF test](#compile-and-open-a-test-pdf-manual)
+checks the complete build-and-view workflow.
+
+### Reading and Presentation Settings
+
+The laptop opens PDF links directly (`open-link-confirm false`) and uses a
+scroll step of `80`, double Zathura's default of `40`. Copy those two settings
+from [zathurarc](config/zathura/zathurarc) into
+`${XDG_CONFIG_HOME:-$HOME/.config}/zathura/zathurarc` for reading.
+
+For the red presentation pointer, the laptop uses Hyprlaser 0.1.1 with a
+[fractional-scale startup fix](config/zathura/hyprlaser-fractional-scale.patch).
+The fix waits for the first layer-surface configure before setting the viewport
+size. Build the helper from the pinned source archive.
+
+```bash
+omarchy pkg add cargo pkgconf wayland vulkan-icd-loader
+(
+  set -e
+  laser_build=$(mktemp -d)
+  trap 'rm -rf "$laser_build"' EXIT
+  curl --fail --location \
+    https://github.com/dcaixinha/hyprlaser/archive/refs/tags/v0.1.1.tar.gz \
+    --output "$laser_build/hyprlaser.tar.gz"
+  printf '%s  %s\n' b041fb72c9a4b5d1fffa237918786d2d437a8cdb4f6d2130cf0ef380ba0aefc2 \
+    "$laser_build/hyprlaser.tar.gz" | sha256sum --check
+  tar -xzf "$laser_build/hyprlaser.tar.gz" -C "$laser_build"
+  laser_source="$laser_build/hyprlaser-0.1.1"
+  patch --batch --fuzz=0 -d "$laser_source" -p1 < config/zathura/hyprlaser-fractional-scale.patch
+  cargo build --locked --release --manifest-path "$laser_source/Cargo.toml" \
+    --target-dir "$laser_build/target"
+  install -Dm755 "$laser_build/target/release/hyprlaser" "$HOME/.local/libexec/zathura-hyprlaser"
+)
+install -Dm755 config/zathura/zathura-laser "$HOME/.local/bin/zathura-laser"
+```
+
+Back up any existing `zathurarc`, then merge the full source file with your
+settings. The presentation bindings call `zathura-laser` through the session's
+`PATH`, which should include `$HOME/.local/bin`. The helper starts a transient
+user service. It stops when presentation mode exits or the owning PDF closes
+and restores the normal cursor.
+
+Reopen the PDF. Use **F5** to present, **F9** while presenting to toggle the
+red pointer, and **Esc** or **F5** to leave presentation mode.
+
+Check the setup with `command -v zathura-laser` and
+`systemctl --user status zathura-laser.service` while the pointer is on.
 
 ## LaTeX and Carlito
 
@@ -472,6 +523,11 @@ options manually in Steam:
 SDL_AUDIODRIVER=pulse PULSE_LATENCY_MSEC=60 %command% -console -novid
 ```
 
+The laptop keeps `GDK_SCALE=1` in `~/.config/hypr/monitors.lua` for GTK and
+Steam-related windows. Restart the affected app after changing that variable.
+The [display profiles](#additional-display-profiles) record the Dota resolution
+and the home monitor's optional mouse setting.
+
 ### Steam and Dota 2 Workspaces
 
 `python setup.py` also appends the reviewed
@@ -556,6 +612,15 @@ Path: `~/.config/omarchy/shell.json`
 
 The shell reloads the settings automatically. Confirm the displayed date, week
 number, and time in the bar after running the script.
+
+### Time Zone
+
+The system time zone is `America/Lima`. Set and verify it after a fresh install.
+
+```bash
+sudo timedatectl set-timezone America/Lima
+timedatectl show -p Timezone
+```
 
 ## Battery Format
 
@@ -738,7 +803,7 @@ The display profiles are:
 - Laptop `eDP-1`: preferred resolution, positioned to the left, retaining the
   existing `omarchy_monitor_scale` value. If that variable is absent, Hyprland's
   automatic scale is used.
-- Samsung LU28R55 (`HX5W200353`): 1920×1080 at 60 Hz, scale 1, at `0x0`.
+- Samsung LU28R55 (`HX5W200353`): 3840×2160 at 60 Hz, scale 2, at `0x0`.
 - BenQ G610HDAL (`A5B03247019`): 1366×768 at 59.79 Hz, scale 1, using
   `auto-right` so it can sit beside the Samsung rather than overlap it.
 
@@ -748,6 +813,48 @@ the existing fallback rule. Placement follows Hyprland's
 [automatic positioning](https://wiki.hypr.land/configuring/core/monitors/positioning/).
 The monitor calls stay on single lines so Omarchy's clamshell helper can read
 the laptop's position and scale.
+
+### Additional Display Profiles
+
+These rules are in the laptop's `~/.config/hypr/monitors.lua`. Keep the
+existing `preferred` fallback and merge a rule for each display you use.
+Get its full description from `hyprctl monitors all` and use that text after
+`desc:`. The two LU28R55 monitors have different full descriptions.
+
+| Display and use | Mode | Scale | Position |
+| --- | --- | --- | --- |
+| Samsung LU28R55, additional work monitor | `2560x1440@59.95` | 1.25 | `0x0` |
+| Samsung TV, HDMI | `1920x1080@60` | 1 | `0x0` |
+| Samsung LS27DG30X, home desktop | `1920x1080@60` | 1 | `0x0` |
+| Samsung LS27DG30X, home Dota | `1280x720@60` | 1 | `0x0` |
+| Xiaomi Mi Monitor, persistent gaming profile | `1280x720@60` | 1 | `0x0` |
+
+For example, set the following rule using the Xiaomi's full description.
+Saving it in `monitors.lua` applies it at login and after a reboot.
+
+```lua
+hl.monitor({ output = "desc:<full Xiaomi description>", mode = "1280x720@60", position = "0x0", scale = 1 })
+```
+
+For the home Samsung, use the following profile switch and fill in the
+monitor description. Select `"dota"` for 720p and the G300s gaming sensitivity.
+The Xiaomi gaming rule sets the display mode and scale.
+
+```lua
+local samsung_preset = "desktop"
+local samsung_mode = samsung_preset == "dota" and "1280x720@60" or "1920x1080@60"
+hl.monitor({ output = "desc:<full Samsung LS27DG30X description>", mode = samsung_mode, position = "0x0", scale = 1 })
+if samsung_preset == "dota" then
+  hl.device({ name = "logitech-g300s-optical-gaming-mouse", sensitivity = -0.18 })
+end
+```
+
+Back up `monitors.lua`, update the existing rule for each matching description,
+and run `hyprctl reload` followed by `hyprctl configerrors` and
+`hyprctl monitors all`. Verify the active resolution and scale for each
+connected monitor.
+
+### Workspace Slots
 
 Workspaces use **Omarchy 4.5's native ten slots per monitor**. The script prints
 `Using native Omarchy workspace behavior: 10 workspaces per monitor in version CURRENT_VERSION`.
@@ -786,15 +893,44 @@ Test workspace shortcuts on each focused monitor, then unplug/reconnect the
 external display and close/reopen the lid while docked. These hardware checks
 remain necessary; only the laptop display was connected during development.
 
-## Clock Refresh Safeguard
+## Lock, Lid, and Bar Recovery
 
-The previous setup included a custom clock plugin and a user systemd timer
-that requested a refresh every 30 seconds to address stale displays after
-resume. The files were removed during the reset. Their presence in Git history
-does not establish that the workaround was tested or is needed on 4.5.0.
+In `~/.config/omarchy/shell.json`, the `idle` object sets the screensaver
+to `150` seconds and the lock to `300` seconds. Merge those values into
+the existing shell configuration.
 
-Revisit this only if a stale clock can be reproduced, then test the fix across
-suspend and resume before including it in setup.
+The [logind drop-in](config/systemd/logind.conf.d/60-keep-working.conf)
+keeps the laptop running while it is locked or the lid is closed, including
+on battery. Back up an existing drop-in at this path before replacing it.
+
+```bash
+sudo install -Dm644 config/systemd/logind.conf.d/60-keep-working.conf \
+  /etc/systemd/logind.conf.d/60-keep-working.conf
+systemd-analyze cat-config systemd/logind.conf
+```
+
+The policy takes effect on the next boot. Check that logind's effective
+configuration includes the four `ignore` settings. Manual suspend remains
+available.
+
+If the top bar stops updating after locking, restart Omarchy Shell.
+
+```bash
+omarchy restart shell
+```
+
+Confirm that the clock, workspace buttons, battery percentage, and Agents
+widget update after unlocking.
+
+## Terminal and Herdr
+
+Foot is the selected terminal (`omarchy default terminal`). In
+`~/.config/foot/foot.ini`, it uses `font=JetBrainsMono Nerd Font:size=9`. In
+`~/.config/herdr/config.toml`, the `[keys]` table uses
+`prefix = "ctrl+space"`, `zoom = "prefix+z"`, and
+`reload_config = "prefix+q"`. Press **Ctrl + Space**, then **Z** to toggle
+Herdr pane zoom. The `[terminal]` setting `new_cwd = "follow"` starts new
+panes from the current working directory.
 
 ## Experimental: Intel GPU Driver Update
 

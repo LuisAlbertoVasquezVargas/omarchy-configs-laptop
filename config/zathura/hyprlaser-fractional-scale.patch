@@ -1,0 +1,12 @@
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -451,3 +451,9 @@
++        // The preferred scale can arrive before the first layer configure.
++        // Cache it and wait for valid logical dimensions before setting the viewport.
++        if ctx.logical_width == 0 || ctx.logical_height == 0 {
++            return;
++        }
++
+         // If we already have a renderer, resize its swapchain to the
+         // new physical size and propagate scale into uniforms.
+         let (pw, ph) = Self::physical_size(ctx);
