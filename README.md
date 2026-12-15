@@ -62,9 +62,12 @@ unrelated settings when updating TOML configuration.
 ## Run setup
 
 Run setup as your desktop user in a terminal in the unlocked graphical session.
-The script takes no arguments. Omarchy normally prompts for sudo when an
-installation needs it. Run the same command to resume an interrupted
-installation. Setup checks each step again.
+The script takes no arguments. Before installing Ghost Pastel or making any
+other changes, setup runs `sudo -v`. Enter your password when prompted. If
+sudo credentials are still cached, you may see no prompt. If authentication
+fails, setup stops. Package managers still ask you to confirm installations.
+Run the same command to resume an interrupted installation. Setup checks
+each step again.
 
 ```bash
 python setup.py
@@ -96,9 +99,10 @@ The file holds **one line of plaintext**. Other processes running as your
 user can read it. If you create it yourself, remove it after the run.
 
 Setup accepts only a regular file owned by your user with mode `600` and
-no other links. Before an installer that can use sudo, setup passes the line
-to `sudo -S -v` on standard input. Omarchy runs as your desktop user and uses
-the terminal's sudo cache. A failed authentication stops the installation.
+no other links. At startup and before each installer that can use sudo, setup
+passes the line to `sudo -S -v` on standard input. Omarchy runs as your
+desktop user and uses the terminal's sudo cache. A failed authentication
+stops the installation.
 Separate polkit dialogs and application sign-ins still need your attention.
 
 ## Ghost Pastel Theme

@@ -27,13 +27,13 @@ def omarchy_output(*arguments):
 def authorize_sudo_from_file():
     runtime_directory = os.environ.get("XDG_RUNTIME_DIR")
     if not runtime_directory:
-        return
+        return False
 
     path = Path(runtime_directory) / "omarchy-configs-laptop.sudo-password"
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY)
     except FileNotFoundError:
-        return
+        return False
 
     with os.fdopen(descriptor, "rb") as password_file:
         info = os.fstat(password_file.fileno())
@@ -48,6 +48,7 @@ def authorize_sudo_from_file():
     result = subprocess.run(["/usr/bin/sudo", "-S", "-p", "", "-v"], input=password + b"\n")
     if result.returncode:
         raise RuntimeError(f"sudo authentication failed. Check {path} or remove it to use the normal prompt.")
+    return True
 
 def run_omarchy_installer(*arguments):
     authorize_sudo_from_file()
@@ -706,6 +707,9 @@ def main():
 
     if shutil.which("omarchy") is None:
         raise RuntimeError("Run this script on an Omarchy desktop.")
+
+    if not authorize_sudo_from_file():
+        subprocess.run(["/usr/bin/sudo", "-v"], check=True)
 
     install_ghost_pastel()
     install_brave()

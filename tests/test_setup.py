@@ -9,15 +9,39 @@ from unittest.mock import call, patch
 
 import setup
 
-class SudoFileTests(unittest.TestCase):
+class SudoTests(unittest.TestCase):
     def setUp(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, XDG_RUNTIME_DIR=directory))
         self.password_file = Path(directory) / "omarchy-configs-laptop.sudo-password"
         self.run_command = self.enterContext(patch("setup.subprocess.run"))
         self.run_command.return_value.returncode = 0
+        self.install_theme = self.enterContext(patch("setup.install_ghost_pastel", side_effect=RuntimeError("first step")))
 
-    def test_missing_file_leaves_authentication_to_omarchy(self):
+    def run_setup(self):
+        with patch("setup.sys.argv", ["setup.py"]), patch("setup.shutil.which", return_value="/usr/bin/omarchy"):
+            setup.main()
+
+    def test_sudo_is_validated_before_the_first_setup_step(self):
+        with self.assertRaisesRegex(RuntimeError, "first step"):
+            self.run_setup()
+        self.run_command.assert_called_once_with(["/usr/bin/sudo", "-v"], check=True)
+
+    def test_failed_sudo_prompt_stops_setup(self):
+        self.run_command.side_effect = subprocess.CalledProcessError(1, ["/usr/bin/sudo", "-v"])
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_setup()
+        self.install_theme.assert_not_called()
+        self.run_command.assert_called_once_with(["/usr/bin/sudo", "-v"], check=True)
+
+    def test_password_file_replaces_the_startup_prompt(self):
+        self.password_file.write_bytes(b"test")
+        self.password_file.chmod(0o600)
+        with self.assertRaisesRegex(RuntimeError, "first step"):
+            self.run_setup()
+        self.run_command.assert_called_once_with(["/usr/bin/sudo", "-S", "-p", "", "-v"], input=b"test\n")
+
+    def test_installer_does_not_repeat_the_interactive_prompt(self):
         setup.run_omarchy_installer("pkg", "add", "zathura")
         self.run_command.assert_called_once_with(["omarchy", "pkg", "add", "zathura"], check=True)
 
@@ -59,13 +83,14 @@ class SudoFileTests(unittest.TestCase):
             setup.authorize_sudo_from_file()
         self.run_command.assert_not_called()
 
-    def test_authentication_failure_stops_before_installation(self):
+    def test_failed_password_file_authentication_stops_setup(self):
         self.password_file.write_bytes(b"test")
         self.password_file.chmod(0o600)
         self.run_command.return_value.returncode = 1
         with self.assertRaisesRegex(RuntimeError, "sudo authentication failed"):
-            setup.run_omarchy_installer("install", "browser", "brave")
-        self.run_command.assert_called_once()
+            self.run_setup()
+        self.install_theme.assert_not_called()
+        self.run_command.assert_called_once_with(["/usr/bin/sudo", "-S", "-p", "", "-v"], input=b"test\n")
 
     def test_installed_software_does_not_require_sudo(self):
         self.password_file.touch()
