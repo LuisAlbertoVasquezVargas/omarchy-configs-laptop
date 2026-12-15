@@ -42,7 +42,6 @@ The public repository can be cloned before signing in to GitHub. Only this
 repository is needed to run setup.
 
 ```bash
-mkdir -p ~/Projects
 cd ~/Projects
 git clone https://github.com/LuisAlbertoVasquezVargas/omarchy-configs-laptop.git
 cd omarchy-configs-laptop
