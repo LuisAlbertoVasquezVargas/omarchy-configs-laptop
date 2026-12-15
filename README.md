@@ -2,8 +2,8 @@
 
 # Omarchy Laptop Config
 
-Personal configuration for the Lenovo laptop. The current profile was checked
-on 2026-12-15 with Omarchy `4.5.0-3` and Hyprland `0.56.2-4`.
+Personal configuration for the Lenovo laptop. The installer targets Omarchy
+`4.6.1-1` and Hyprland `0.57.2-12.1`, the versions installed on 2026-12-15.
 
 ## Target System
 
@@ -37,33 +37,72 @@ settings against the packaged defaults after installing a newer Omarchy release.
 
 ## Clone This Repository
 
+On a fresh Omarchy desktop, open a terminal and run the following commands.
+The public repository can be cloned before signing in to GitHub. Only this
+repository is needed to run setup.
+
 ```bash
+mkdir -p ~/Projects
 cd ~/Projects
 git clone https://github.com/LuisAlbertoVasquezVargas/omarchy-configs-laptop.git
 cd omarchy-configs-laptop
 ```
 
-Create and activate the project virtual environment:
+Create and activate the project virtual environment.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python setup.py
 ```
 
 Activate `.venv` in each terminal before running the script. Reinstall from
 `requirements.txt` when dependencies change. TOMLKit preserves comments and
 unrelated settings when updating TOML configuration.
 
-## Ghost Pastel Theme
+## Run setup
 
-After reviewing the code, run it as your desktop user from an unlocked
-graphical session, without `sudo` or command-line arguments:
+Run setup as your desktop user in a terminal in the unlocked graphical session.
+The script takes no arguments. Omarchy normally prompts for sudo when an
+installation needs it. Run the same command to resume an interrupted
+installation. Setup checks each step again.
 
 ```bash
 python setup.py
 ```
+
+### Optional sudo password file
+
+To supply the password before setup, fill
+`$XDG_RUNTIME_DIR/omarchy-configs-laptop.sudo-password` in the same login
+session. This Bash example hides what you type, creates the file outside the
+checkout with mode `600`, and removes it when setup exits, including on failure.
+It refuses to overwrite an existing file.
+
+```bash
+(
+  set -e
+  set -o noclobber
+  sudo_file="${XDG_RUNTIME_DIR:?}/omarchy-configs-laptop.sudo-password"
+  IFS= read -rs -p "Sudo password: " password
+  printf '\n'
+  (umask 077 && printf '%s\n' "$password" > "$sudo_file")
+  unset password
+  trap 'rm -- "$sudo_file"' EXIT
+  python setup.py
+)
+```
+
+The file holds **one line of plaintext**. Other processes running as your
+user can read it. If you create it yourself, remove it after the run.
+
+Setup accepts only a regular file owned by your user with mode `600` and
+no other links. Before an installer that can use sudo, setup passes the line
+to `sudo -S -v` on standard input. Omarchy runs as your desktop user and uses
+the terminal's sudo cache. A failed authentication stops the installation.
+Separate polkit dialogs and application sign-ins still need your attention.
+
+## Ghost Pastel Theme
 
 The script uses `omarchy theme install` with the
 [Ghost Pastel repository](https://github.com/row-huh/omarchy-ghost-pastel-theme)
@@ -78,6 +117,9 @@ list after installation. Verify that the list includes `Ghost Pastel`:
 ```bash
 omarchy theme list
 ```
+
+Omarchy 4.6 ignores `neovim.lua` and `vscode.json` supplied by the theme's
+Git repository. The warning is expected and leaves the theme colors available.
 
 After a new installation, confirm the bar, wallpaper, and terminal colors
 visually too. Custom border colors will be reviewed in the later window-layout
@@ -125,10 +167,9 @@ again. A failed update restores the previous MIME settings. The script respects
 
 ## WhatsApp
 
-WhatsApp comes preinstalled as an Omarchy web app in this version.
-`python setup.py` reads the current Omarchy version with `omarchy version` and
-prints `WhatsApp already installed in version CURRENT_VERSION`. Open WhatsApp
-from the app launcher and link your phone manually.
+Omarchy's global installation includes the WhatsApp web app. Setup checks
+`~/.local/share/applications/WhatsApp.desktop` and reports a missing launcher.
+Open WhatsApp from the app launcher and link your phone manually.
 
 The script also configures new WhatsApp web-app windows to open on the launching
 monitor's tenth workspace, selected with **Super + 0**, if it has no windows.
@@ -137,8 +178,8 @@ stays on the workspace where it opens. Other windows, including ordinary browser
 tabs, are unaffected. The rule runs only when a new window opens; reloading the
 configuration or focusing an existing WhatsApp window does not move it.
 
-This uses Omarchy 4.5's native per-monitor workspace mapping: the tenth workspace
-can have an internal ID of 10, 20, or another multiple of ten. It preserves the
+With Omarchy's native per-monitor mapping, the tenth workspace can have an
+internal ID of 10, 20, or another multiple of ten. The rule preserves the
 native workspace shortcuts, docking, and clamshell behavior.
 
 The Lua event handler lives in `config/hypr/whatsapp-workspace.lua`. The script
@@ -178,8 +219,8 @@ manually moving an existing window does not rerun placement.
 
 This restores the Slack behavior from the PC repository's
 [`b6b17c8` chat-placement rule](https://github.com/LuisAlbertoVasquezVargas/omarchy-configs/blob/b6b17c8/scripts/chat-workspaces.lua),
-using Omarchy 4.5's native per-monitor workspace mapping rather than a fixed
-global workspace ID. On another monitor, the ninth workspace may have an internal
+using Omarchy's native per-monitor workspace mapping.
+On another monitor, the ninth workspace may have an internal
 ID of 19, 29, or another block's ninth ID.
 
 The handler lives in `config/hypr/slack-workspace.lua`. As with WhatsApp, setup
@@ -194,11 +235,10 @@ Slack window does not create a new window or test the rule.
 
 ## Discord
 
-Discord comes preinstalled as an Omarchy web app in this version.
-`python setup.py` reads the current Omarchy version with `omarchy version` and
-prints `Discord already installed in version CURRENT_VERSION`. This step only
-reports installation; workspace placement is configured separately below. Open
-the app launcher with `Super + Space`, search for **Discord**, and sign in manually.
+Omarchy's global installation includes the Discord web app. Setup checks
+`~/.local/share/applications/Discord.desktop` and reports a missing launcher.
+Open the app launcher with `Super + Space`, search for **Discord**, and sign in
+manually.
 
 If Brave is the configured default browser, Discord opens in a standalone Brave
 web-app window.
@@ -207,7 +247,7 @@ The script configures new Discord web-app and native Discord windows to use the
 launching monitor's eighth workspace (**Super + 8**) when it has no windows.
 Placement is silent: the current workspace stays visible. If workspace 8 is
 occupied, Discord stays on the workspace where it opens. This restores the PC
-chat-placement rule using Omarchy 4.5's native per-monitor mapping; another
+chat-placement rule using Omarchy's native per-monitor mapping. Another
 monitor's eighth workspace may have internal ID 18, 28, or another block's
 eighth ID.
 
@@ -478,11 +518,18 @@ alone do not verify terminal image support.
 
 ## Codex CLI Approval Defaults
 
-`python setup.py` merges the defaults below using TOMLKit. It skips the edit
-when all three top-level settings already match. Otherwise, it backs up the
-existing file and validates the result with `codex features list`, restoring
-the backup if validation fails. `CODEX_HOME` is respected when set. The Codex
-CLI must already be installed; account sign-in remains manual.
+Codex is optional in Omarchy 4.6. Setup checks for the CLI with
+`omarchy install ai cli --check codex`. This recognizes a separate installation
+and ignores a stale Omarchy account launcher. If the CLI is missing, setup runs
+`omarchy install ai cli codex` and repeats the check before editing any defaults.
+Sign in manually when you first open Codex.
+
+Setup uses `CODEX_HOME` when set, then the active account directory reported by
+`omarchy agent account home codex`. The primary account uses `~/.codex`.
+TOMLKit merges the three top-level defaults below. Matching settings are
+skipped. Setup backs up an existing file before editing it, runs
+`codex features list` against the same directory, and restores the backup if
+validation fails.
 
 Make **Approve for me** the default for new Codex CLI sessions.
 
@@ -507,6 +554,8 @@ Official references: [Auto-review](https://learn.chatgpt.com/docs/sandboxing/aut
 
 ## Steam
 
+Omarchy launches Steam automatically after installation. Setup configures
+the workspace rules first so they also apply to that first launch.
 `python setup.py` prints a message and skips installation if the `steam`
 executable is already available. Otherwise, it uses Omarchy's installer,
 which selects the system's graphics dependencies, then checks that the
@@ -523,8 +572,9 @@ options manually in Steam:
 SDL_AUDIODRIVER=pulse PULSE_LATENCY_MSEC=60 %command% -console -novid
 ```
 
-The laptop keeps `GDK_SCALE=1` in `~/.config/hypr/monitors.lua` for GTK and
-Steam-related windows. Restart the affected app after changing that variable.
+The earlier laptop profile used `GDK_SCALE=1` in `~/.config/hypr/monitors.lua`
+for GTK and Steam-related windows. Setup preserves existing GTK scaling.
+Restart the affected app after changing that variable.
 The [display profiles](#additional-display-profiles) record the Dota resolution
 and the home monitor's optional mouse setting.
 
@@ -533,7 +583,7 @@ and the home monitor's optional mouse setting.
 `python setup.py` also appends the reviewed
 [placement handler](config/hypr/steam-workspaces.lua) to
 `~/.config/hypr/hyprland.lua`, including when Steam is already installed.
-It restores the earlier Steam/Dota session rules using Omarchy 4.5's native
+It restores the earlier Steam/Dota session rules using Omarchy's native
 workspace slots on the launching monitor:
 
 | Window | Workspace slot | Focus |
@@ -590,7 +640,7 @@ Steam client or Dota itself; the application check above remains manual.
 
 `python setup.py` merges the three format settings below into the existing
 clock entry, preserving its position, other widget options, and unrelated shell
-settings. The built-in 4.5 clock supports week numbers, so a custom plugin is
+settings. The built-in clock supports week numbers, so a custom plugin is
 unnecessary. If all formats match, the script prints a message and skips editing.
 
 Changed files are backed up before the JSON is written atomically. If the user
@@ -675,7 +725,8 @@ preceding refresh step. It runs the Node.js regression checks against a staged
 model before editing, backs up `Model.js` under
 `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/backups/charging-icon-<timestamp>/`,
 and restarts the shell. A failed restart restores the backup. An unchanged
-model is skipped; unfamiliar charge-hold logic stops the step for review.
+model is skipped. Setup recognizes both the 4.5 rule and the 4.6 rule with
+charge-rate and charge-limit checks. Unfamiliar logic stops the step for review.
 
 Node.js is required for the regression checks. To run them manually against
 the current user's clone:
@@ -699,9 +750,8 @@ in Omarchy's current interface.
 
 ### Experimental: Weekly Percentage and Reset Countdown
 
-> **Experimental:** This customization is active on the laptop and was visually
-> verified again on 2026-11-09 with Omarchy 4.5.0-3. It has not been integrated
-> into `setup.py`.
+> **Experimental.** This customization was visually verified on the previous
+> installation on 2026-11-09 with Omarchy 4.5.0-3. It remains outside `setup.py`.
 
 The reviewed [Agents panel patch](config/omarchy/agents-weekly.patch) is copied
 from the PC repository's
@@ -814,9 +864,13 @@ the existing fallback rule. Placement follows Hyprland's
 The monitor calls stay on single lines so Omarchy's clamshell helper can read
 the laptop's position and scale.
 
+Omarchy 4.6 applies saved monitor panel choices after `monitors.lua`. Setup
+leaves those choices intact. If the effective layout differs from the profiles,
+check the monitor panel and `~/.local/state/omarchy/monitors/settings`.
+
 ### Additional Display Profiles
 
-These rules are in the laptop's `~/.config/hypr/monitors.lua`. Keep the
+These rules were used in the previous laptop installation. Keep the
 existing `preferred` fallback and merge a rule for each display you use.
 Get its full description from `hyprctl monitors all` and use that text after
 `desc:`. The two LU28R55 monitors have different full descriptions.
@@ -856,7 +910,7 @@ connected monitor.
 
 ### Workspace Slots
 
-Workspaces use **Omarchy 4.5's native ten slots per monitor**. The script prints
+Workspaces use **Omarchy's native ten slots per monitor**. The script prints
 `Using native Omarchy workspace behavior: 10 workspaces per monitor in version CURRENT_VERSION`.
 The bar labels each monitor's workspaces locally, while Hyprland's underlying
 IDs use blocks of ten. `Super + 1` through `Super + 0` select slots on the
@@ -953,7 +1007,7 @@ user settings and Omarchy's default imports. Skip settings already applied.
 ### Custom plugin installation
 
 The old plugin sources and installer were removed. Review each widget against
-the stock 4.5.0 implementation before reintroducing custom code. Install any
+the installed Omarchy implementation before reintroducing custom code. Install any
 reviewed user-owned plugins under `~/.config/omarchy/plugins/`, back up changed
 destinations, and preserve executable permissions on collectors. Packaged
 plugins under `/usr/share/omarchy/` stay untouched.
@@ -966,6 +1020,14 @@ created by Omarchy's CLI. Preserve widget positions and unrelated bar options
 when applying these steps.
 
 ### Verification and recovery
+
+Run the installer regression checks from the repository root. They use
+temporary files and simulate sudo and package installation. The power widget
+check reads the installed model when available.
+
+```bash
+.venv/bin/python -m unittest discover -s tests
+```
 
 Validate edited Lua files with `luac -p` and JSON files with
 `python -m json.tool` before applying. Reload Hyprland and check

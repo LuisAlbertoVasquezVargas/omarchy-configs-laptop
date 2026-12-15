@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,35 @@ def omarchy_output(*arguments):
     )
     return result.stdout.strip()
 
+def authorize_sudo_from_file():
+    runtime_directory = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime_directory:
+        return
+
+    path = Path(runtime_directory) / "omarchy-configs-laptop.sudo-password"
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY)
+    except FileNotFoundError:
+        return
+
+    with os.fdopen(descriptor, "rb") as password_file:
+        info = os.fstat(password_file.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid():
+            raise RuntimeError(f"{path} must be a regular file owned by you with no other links.")
+        if stat.S_IMODE(info.st_mode) != 0o600:
+            raise RuntimeError(f"Set permissions on {path} to 600 before running setup.")
+        password = password_file.read().removesuffix(b"\n")
+
+    if not password or b"\n" in password or b"\r" in password or b"\0" in password:
+        raise RuntimeError(f"{path} must contain a single nonempty password line.")
+    result = subprocess.run(["/usr/bin/sudo", "-S", "-p", "", "-v"], input=password + b"\n")
+    if result.returncode:
+        raise RuntimeError(f"sudo authentication failed. Check {path} or remove it to use the normal prompt.")
+
+def run_omarchy_installer(*arguments):
+    authorize_sudo_from_file()
+    subprocess.run(["omarchy", *arguments], check=True)
+
 def install_ghost_pastel():
     installed_themes = omarchy_output("theme", "list").splitlines()
 
@@ -31,7 +61,7 @@ def install_ghost_pastel():
         return
 
     print("Installing Ghost Pastel...", flush=True)
-    subprocess.run(["omarchy", "theme", "install", THEME_URL], check=True)
+    run_omarchy_installer("theme", "install", THEME_URL)
 
     if THEME_NAME not in omarchy_output("theme", "list").splitlines():
         raise RuntimeError("Ghost Pastel was not found after installation.")
@@ -43,8 +73,7 @@ def install_brave():
         print("Brave is already installed; skipping.")
         return
 
-    print("Installing Brave...", flush=True)
-    subprocess.run(["omarchy", "install", "browser", "brave"], check=True)
+    run_omarchy_installer("install", "browser", "brave")
 
     if shutil.which("brave") is None:
         raise RuntimeError("Brave was not found after installation.")
@@ -81,9 +110,12 @@ def set_brave_default():
 
     print("Brave set as the default browser.")
 
-def report_whatsapp():
-    current_version = omarchy_output("version")
-    print(f"WhatsApp already installed in version {current_version}")
+def report_webapp(name):
+    launcher = Path.home() / ".local/share/applications" / f"{name}.desktop"
+    if launcher.is_file():
+        print(f"{name} web app launcher found.")
+    else:
+        print(f"{name} web app launcher is missing: {launcher}", file=sys.stderr)
 
 def configure_whatsapp_workspace():
     configure_hyprland_override("hyprland.lua", "whatsapp-workspace.lua", "WhatsApp workspace placement")
@@ -93,10 +125,6 @@ def report_slack():
 
 def configure_slack_workspace():
     configure_hyprland_override("hyprland.lua", "slack-workspace.lua", "Slack workspace placement")
-
-def report_discord():
-    current_version = omarchy_output("version")
-    print(f"Discord already installed in version {current_version}")
 
 def configure_discord_workspace():
     configure_hyprland_override("hyprland.lua", "discord-workspace.lua", "Discord workspace placement")
@@ -108,7 +136,7 @@ def install_zathura():
 
     if missing_packages:
         print(f"Installing Zathura dependencies: {', '.join(missing_packages)}...", flush=True)
-        subprocess.run(["omarchy", "pkg", "add", *missing_packages], check=True)
+        run_omarchy_installer("pkg", "add", *missing_packages)
     else:
         print("Zathura packages are already installed; skipping installation.")
 
@@ -161,7 +189,7 @@ def install_latex_and_carlito():
 
     if missing_packages:
         print(f"Installing LaTeX dependencies: {', '.join(missing_packages)}...", flush=True)
-        subprocess.run(["omarchy", "pkg", "add", *missing_packages], check=True)
+        run_omarchy_installer("pkg", "add", *missing_packages)
     else:
         print("LaTeX packages are already installed; skipping installation.")
 
@@ -276,7 +304,7 @@ def configure_neo_tree():
 def configure_image_rendering():
     if shutil.which("magick") is None:
         print("Installing ImageMagick for image rendering...", flush=True)
-        subprocess.run(["omarchy", "pkg", "add", "imagemagick"], check=True)
+        run_omarchy_installer("pkg", "add", "imagemagick")
         if shutil.which("magick") is None:
             raise RuntimeError("ImageMagick was not found after installation.")
     else:
@@ -294,11 +322,27 @@ def configure_image_rendering():
 """
     configure_neovim_plugin("image-rendering.lua", specification, "Snacks image rendering")
 
-def configure_codex_defaults():
-    if shutil.which("codex") is None:
-        raise RuntimeError("Install the Codex CLI before configuring its defaults.")
+def codex_installed():
+    result = subprocess.run(["omarchy", "install", "ai", "cli", "--check", "codex"])
+    if result.returncode == 1:
+        return False
+    result.check_returncode()
+    return True
 
-    config_directory = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+def install_codex():
+    if codex_installed():
+        print("Codex CLI is already installed; skipping installation.")
+        return
+
+    print("Installing Codex CLI...", flush=True)
+    subprocess.run(["omarchy", "install", "ai", "cli", "codex"], check=True)
+    if not codex_installed():
+        raise RuntimeError("Codex CLI was not found after installation.")
+    print("Codex CLI installed. Sign in manually when you start Codex.")
+
+def configure_codex_defaults():
+    account_home = os.environ.get("CODEX_HOME") or omarchy_output("agent", "account", "home", "codex")
+    config_directory = Path(account_home or Path.home() / ".codex")
     config_file = config_directory / "config.toml"
     original = config_file.read_text() if config_file.exists() else "# config.toml\n\n"
     try:
@@ -328,7 +372,12 @@ def configure_codex_defaults():
     config_directory.mkdir(parents=True, exist_ok=True)
     try:
         config_file.write_text(tomlkit.dumps(configuration), encoding="utf-8")
-        subprocess.run(["codex", "features", "list"], stdout=subprocess.DEVNULL, check=True)
+        subprocess.run(
+            ["codex", "features", "list"],
+            env=dict(os.environ, CODEX_HOME=str(config_directory)),
+            stdout=subprocess.DEVNULL,
+            check=True,
+        )
     except (OSError, subprocess.CalledProcessError):
         if backup is None:
             config_file.unlink(missing_ok=True)
@@ -343,8 +392,7 @@ def install_steam():
         print("Steam is already installed; skipping.")
         return
 
-    print("Installing Steam...", flush=True)
-    subprocess.run(["omarchy", "install", "gaming", "steam"], check=True)
+    run_omarchy_installer("install", "gaming", "steam")
 
     if shutil.which("steam") is None:
         raise RuntimeError("Steam was not found after installation.")
@@ -353,6 +401,10 @@ def install_steam():
 
 def configure_steam_workspaces():
     configure_hyprland_override("hyprland.lua", "steam-workspaces.lua", "Steam and Dota 2 workspace placement")
+
+def cloned_widget_id(source_id):
+    username = os.environ.get("USER") or subprocess.check_output(["id", "-un"], text=True).strip()
+    return f"{username}.{source_id.removeprefix('omarchy.')}"
 
 def configure_bar_widget(widget_id, default_section, settings, label):
     config_directory = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
@@ -373,12 +425,12 @@ def configure_bar_widget(widget_id, default_section, settings, label):
     if not isinstance(layout, dict):
         raise RuntimeError("Omarchy bar layout must be a JSON object.")
     matches = []
-    legacy_id = "lvasquez." + widget_id.removeprefix("omarchy.")
+    widget_ids = {widget_id, cloned_widget_id(widget_id), "lvasquez." + widget_id.removeprefix("omarchy.")}
     for section in ["left", "centerBegin", "center", "centerEnd", "right", "tray"]:
         entries = layout.get(section, [])
         if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
             raise RuntimeError(f"Invalid Omarchy bar section: {section}")
-        matches.extend(entry for entry in entries if entry.get("id") in [widget_id, legacy_id])
+        matches.extend(entry for entry in entries if entry.get("id") in widget_ids)
     if len(matches) > 1:
         raise RuntimeError(f"Multiple entries found for {widget_id}; resolve the duplicate entries first.")
     if matches:
@@ -425,8 +477,7 @@ def configure_battery_percentage():
     configure_bar_widget("omarchy.power", "right", {"showPercentage": True}, "Battery percentage")
 
 def configure_cloned_qml_widget(source_id, old_code, new_code, label, test_filename=None):
-    username = os.environ.get("USER") or subprocess.check_output(["id", "-un"], text=True).strip()
-    plugin_id = f"{username}.{source_id.removeprefix('omarchy.')}"
+    plugin_id = cloned_widget_id(source_id)
     config_directory = Path.home() / ".config/omarchy"
     plugin_directory = config_directory / "plugins" / plugin_id
     shell_file = config_directory / "shell.json"
@@ -537,9 +588,31 @@ def configure_workspace_buttons():
         "omarchy.workspaces", old_code, new_code, "Ten workspace buttons per monitor", "workspace-buttons.test.cjs"
     )
 
+def update_charge_hold_rule(original):
+    rule_45 = """  if (d.state === s.FullyCharged && fraction < 0.99) return true
+  if (d.state !== s.Charging || fraction >= 0.99) return false
+
+  return Number(d.changeRate || 0) <= 0.2 || Number(d.timeToFull || 0) >= 8 * 60 * 60
+}
+"""
+    rule_46 = """  if (d.state === s.FullyCharged && fraction < 0.99) return true
+  if (d.state !== s.Charging || fraction >= 0.99) return false
+  if (rateFresh === false) return false
+  if (limitState === "off" || limitState === "once") return false
+
+  return Number(d.changeRate || 0) <= 0.2 || Number(d.timeToFull || 0) >= 8 * 60 * 60
+}
+"""
+    new_rule = """  if (d.state === s.FullyCharged && fraction < 0.99) return true
+  return false
+}
+"""
+    if sum(original.count(rule) for rule in (rule_45, rule_46, new_rule)) != 1:
+        raise RuntimeError("Power charge-hold logic changed; review the model before applying this step.")
+    return original.replace(rule_45, new_rule).replace(rule_46, new_rule)
+
 def configure_charging_icon():
-    username = os.environ.get("USER") or subprocess.check_output(["id", "-un"], text=True).strip()
-    plugin_id = f"{username}.power"
+    plugin_id = cloned_widget_id("omarchy.power")
     plugin_directory = Path.home() / ".config/omarchy/plugins" / plugin_id
     manifest = json.loads((plugin_directory / "manifest.json").read_text())
     if manifest.get("id") != plugin_id or manifest.get("omarchy", {}).get("clonedFrom") != "omarchy.power":
@@ -549,20 +622,10 @@ def configure_charging_icon():
     if model_file.is_symlink():
         raise RuntimeError("The power model must be a regular cloned file.")
     original = model_file.read_text()
-    old_rule = """  if (d.state === s.FullyCharged && fraction < 0.99) return true
-  if (d.state !== s.Charging || fraction >= 0.99) return false
-
-  return Number(d.changeRate || 0) <= 0.2 || Number(d.timeToFull || 0) >= 8 * 60 * 60
-"""
-    new_rule = """  if (d.state === s.FullyCharged && fraction < 0.99) return true
-  return false
-"""
-    if original.count(new_rule) == 1 and old_rule not in original:
+    updated = update_charge_hold_rule(original)
+    if updated == original:
         print("Battery charging icon is already configured; skipping.")
         return
-    if original.count(old_rule) != 1:
-        raise RuntimeError("Power charge-hold logic changed; review the model before applying this step.")
-    updated = original.replace(old_rule, new_rule, 1)
 
     if shutil.which("node") is None:
         raise RuntimeError("Node.js is required to verify the power model.")
@@ -647,11 +710,11 @@ def main():
     install_ghost_pastel()
     install_brave()
     set_brave_default()
-    report_whatsapp()
+    report_webapp("WhatsApp")
     configure_whatsapp_workspace()
     report_slack()
     configure_slack_workspace()
-    report_discord()
+    report_webapp("Discord")
     configure_discord_workspace()
     install_zathura()
     set_zathura_pdf_default()
@@ -659,9 +722,10 @@ def main():
     configure_touchpad_right_click()
     configure_neo_tree()
     configure_image_rendering()
+    install_codex()
     configure_codex_defaults()
-    install_steam()
     configure_steam_workspaces()
+    install_steam()
     configure_clock_format()
     configure_battery_percentage()
     configure_battery_panel_refresh()

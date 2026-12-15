@@ -29,6 +29,17 @@ test("low rate and long estimates do not imply a charge hold", () => {
   assert.equal(model.batteryIcon(device, false, states), model.batteryIcon(battery(), false, states));
 });
 
+test("the charging icon stays visible after the 4.6 rate timer expires", () => {
+  const device = battery({ changeRate: 0, timeToFull: 12 * 3600 });
+  const icon = model.batteryIcon(battery(), false, states);
+  for (const rateFresh of [false, true]) {
+    for (const limitState of ["off", "once", "on"]) {
+      assert.equal(model.chargeThresholdActive(device, false, states, rateFresh, limitState), false);
+      assert.equal(model.batteryIcon(device, false, states, rateFresh, limitState), icon);
+    }
+  }
+});
+
 test("pending charge on AC is a charge hold", () => {
   const device = battery({ state: states.PendingCharge });
   assert.equal(model.chargeThresholdActive(device, false, states), true);
